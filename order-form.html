@@ -140,6 +140,12 @@
     <div id="msg" class="msg"></div>
   </div>
 
+  <div class="list-section" id="current-section" style="display:none; margin-top:24px; border:2px solid #8a4a2f;">
+    <h2>🧾 本次訂購清單</h2>
+    <p class="empty-note" style="margin:0 0 6px;">這是這一團（11/20 開團）你訂的內容。以前訂過的，在最上方「歷史訂單」查詢。</p>
+    <div id="current-list"></div>
+  </div>
+
 </div>
 
 <script>
@@ -249,9 +255,10 @@ async function submitOrder() {
     const result = await res.json();
     if (!result || !result.success) throw new Error('儲存失敗');
     msgEl.className = 'msg ok';
-    msgEl.textContent = '訂購成功！已加入清單。';
+    msgEl.textContent = '訂購成功！本次訂購清單在最下方，可以在那裡確認或取消。';
     inputs.forEach(inp => inp.value = 0);
-    document.getElementById('orderer-name').value = '';
+    await refreshCurrent(name, items);
+    document.getElementById('current-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
     msgEl.className = 'msg error';
     msgEl.textContent = '送出失敗，請再試一次。';
@@ -260,8 +267,36 @@ async function submitOrder() {
   }
 }
 
-async function queryMyOrders() {
-  const name = document.getElementById('orderer-name').value.trim();
+// 本團開團日 11/20 00:00（台灣時間）；之前的算「歷史訂單」，之後的算「本次訂購清單」
+const ROUND_START = Date.UTC(2026, 10, 20) - 8 * 3600 * 1000;
+let historyShown = false;
+
+async function loadMyOrders(name) {
+  const res = await fetch(WEBAPP_URL + '?action=query&name=' + encodeURIComponent(name));
+  const orders = await res.json();
+  const cur = [], old = [];
+  (orders || []).forEach(o => (Number(o.time) >= ROUND_START ? cur : old).push(o));
+  return { cur, old };
+}
+
+function showCurrent(cur) {
+  document.getElementById('current-section').style.display = cur.length ? 'block' : 'none';
+  const sum = cur.reduce((s, o) => s + o.items.reduce((t, it) => t + it.qty * it.price, 0), 0);
+  document.getElementById('current-list').innerHTML = cur.map(orderCard).join('')
+    + (cur.length ? `<div style="text-align:right; font-weight:bold; font-size:26px; margin-top:12px; color:#8a4a2f;">本次合計 $${sum}</div>` : '');
+}
+
+async function refreshCurrent(name, fallbackItems) {
+  try {
+    const { cur } = await loadMyOrders(name);
+    showCurrent(cur);
+    return;
+  } catch (e) {}
+  if (fallbackItems) showCurrent([{ orderId: '', name, time: Date.now(), items: fallbackItems }]);
+}
+
+async function queryMyOrders(nameArg) {
+  const name = (nameArg || document.getElementById('orderer-name').value).trim();
   const resultEl = document.getElementById('query-result');
   if (!name) {
     resultEl.innerHTML = '<p class="empty-note">請先在上面填好訂購人姓名</p>';
@@ -269,36 +304,41 @@ async function queryMyOrders() {
   }
   resultEl.innerHTML = '<p class="empty-note">查詢中...</p>';
   try {
-    const res = await fetch(WEBAPP_URL + '?action=query&name=' + encodeURIComponent(name));
-    const orders = await res.json();
-    if (!orders || orders.length === 0) {
-      resultEl.innerHTML = '<p class="empty-note">查無此姓名的訂單。</p>';
+    const { cur, old } = await loadMyOrders(name);
+    historyShown = true;
+    showCurrent(cur);
+    if (old.length === 0) {
+      resultEl.innerHTML = '<p class="empty-note">' + (cur.length ? '沒有更早的歷史訂單，這次訂的在最下方「本次訂購清單」。' : '查無此姓名的訂單。') + '</p>';
       return;
     }
-    let html = '';
-    orders.forEach(o => {
+    resultEl.innerHTML = old.map(orderCard).join('');
+  } catch (e) {
+    resultEl.innerHTML = '<p class="empty-note">查詢失敗，請再試一次。</p>';
+  }
+}
+
+function orderCard(o) {
+  {
+    {
       let total = 0;
       const itemsText = o.items.map(it => {
         total += it.qty * it.price;
         return `${esc(it.item)} x${it.qty}`;
       }).join('、');
       const safeName = o.name.replace(/'/g, "\\'");
-      html += `<div style="border:1px solid #e0dcd0; border-radius:8px; padding:10px 14px; margin-top:10px;">
+      return `<div style="border:1px solid #e0dcd0; border-radius:8px; padding:10px 14px; margin-top:10px;">
         ${(o.date||o.time||o.timestamp) ? `<div style="color:#888; font-size:21px; margin-bottom:4px;">${esc(fmtDate(o.date||o.time||o.timestamp))}</div>` : ''}${o.paid ? `<div style="color:#c0392b; font-weight:bold; font-size:21px;">${o.paidDate ? esc(o.paidDate)+' ' : ''}已付款</div>` : ''}
         <div style="font-size:24px;">${itemsText}</div>
         <div style="color:#888; font-size:21px; margin-top:4px;">小計 $${total}</div>
-        ${o.paid ? '<div style="margin-top:8px; color:#888; font-size:21px;">✅ 已付款，無法取消</div>' : orderClosed ? '<div style="margin-top:8px; color:#888; font-size:21px;">🔒 已截單，無法取消</div>' : `<button onclick="cancelMyOrder('${o.orderId}', '${safeName}')" style="margin-top:8px; background:#c0392b; color:white; border:none; padding:12px 24px; border-radius:8px; font-size:21px; cursor:pointer;">取消此筆訂單</button>`}
+        ${!o.orderId ? '' : o.paid ? '<div style="margin-top:8px; color:#888; font-size:21px;">✅ 已付款，無法取消</div>' : orderClosed ? '<div style="margin-top:8px; color:#888; font-size:21px;">🔒 已截單，無法取消</div>' : `<button onclick="cancelMyOrder('${o.orderId}', '${safeName}')" style="margin-top:8px; background:#c0392b; color:white; border:none; padding:12px 24px; border-radius:8px; font-size:21px; cursor:pointer;">取消此筆訂單</button>`}
       </div>`;
-    });
-    resultEl.innerHTML = html;
-  } catch (e) {
-    resultEl.innerHTML = '<p class="empty-note">查詢失敗，請再試一次。</p>';
+    }
   }
 }
 
 async function cancelMyOrder(orderId, name) {
   applyLock();
-  if (orderClosed) { alert('已截單，無法再取消。有問題請直接找郁嘉。'); queryMyOrders(); return; }
+  if (orderClosed) { alert('已截單，無法再取消。有問題請直接找郁嘉。'); return; }
   if (!confirm('確定要取消這筆訂單嗎？此動作無法復原。')) return;
   try {
     const res = await fetch(WEBAPP_URL, {
@@ -309,7 +349,7 @@ async function cancelMyOrder(orderId, name) {
     const result = await res.json();
     if (result && result.success) {
       alert('已取消這筆訂單。');
-      queryMyOrders();
+      if (historyShown) await queryMyOrders(name); else await refreshCurrent(name);
     } else {
       alert('取消失敗，請再試一次。');
     }
