@@ -104,7 +104,7 @@
   </header>
 
   <div id="closed-banner" style="display:none; background:#c0392b; color:white; padding:16px 24px; font-size:26px; font-weight:bold; line-height:1.5;">
-    🔒 本次訂購已於 12/5 截單，頁面已鎖定，無法再下單或取消。<br>
+    🔒 本次訂購已於 12/7 截單，頁面已鎖定，無法再下單或取消。<br>
     <span style="font-size:22px; font-weight:normal;">訂單可以在下面查詢，但不能再取消。付款日期，等郁嘉做好心理準備再通知。</span>
   </div>
 
@@ -205,8 +205,8 @@ function buildForm() {
 }
 buildForm();
 
-// 截單時間：2026/12/05 23:59:59（台灣時間 UTC+8），過了就鎖住不能下單
-const DEADLINE = Date.UTC(2026, 11, 5, 23, 59, 59) - 8 * 3600 * 1000;
+// 截單時間：2026/12/07 23:59:59（台灣時間 UTC+8），過了就鎖住不能下單
+const DEADLINE = Date.UTC(2026, 11, 7, 23, 59, 59) - 8 * 3600 * 1000;
 let orderClosed = false;
 function applyLock(now) {
   orderClosed = (now === undefined ? Date.now() : now) > DEADLINE;
