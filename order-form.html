@@ -205,8 +205,8 @@ function buildForm() {
 }
 buildForm();
 
-// 截單時間：2026/12/07 23:59:59（台灣時間 UTC+8），過了就鎖住不能下單
-const DEADLINE = Date.UTC(2026, 11, 7, 23, 59, 59) - 8 * 3600 * 1000;
+// 截單時間：2026/12/07 00:00:00（台灣時間 UTC+8，郁嘉 12/7 手動截單），過了就鎖住不能下單
+const DEADLINE = Date.UTC(2026, 11, 7, 0, 0, 0) - 8 * 3600 * 1000;
 let orderClosed = false;
 function applyLock(now) {
   orderClosed = (now === undefined ? Date.now() : now) > DEADLINE;
